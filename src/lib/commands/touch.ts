@@ -72,8 +72,8 @@ export function execute(context: CommandContext): CommandResult {
         // Create empty file
         fs.writeFile(resolvedPath, '');
       }
-    } catch (error: any) {
-      errors.push(`touch: cannot touch '${path}': ${error.message || 'Unknown error'}`);
+    } catch (error) {
+      errors.push(`touch: cannot touch '${path}': ${error instanceof Error ? error.message : 'Unknown error'}`);
     }
   }
   

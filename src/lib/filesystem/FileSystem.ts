@@ -32,6 +32,23 @@ export interface RegularFileNode extends FileNode {
   type: 'file';
 }
 
+/**
+ * Shape of a node as stored in lesson/exercise starting-state literals and in
+ * serialized filesystem snapshots (children are arrays, dates are optional).
+ */
+export interface SerializedNode {
+  name: string;
+  type: NodeType;
+  content?: string;
+  children?: SerializedNode[];
+  permissions?: string;
+  owner?: string;
+  group?: string;
+  size?: number;
+  createdAt?: string | number | Date;
+  modifiedAt?: string | number | Date;
+}
+
 // Default permissions
 const DEFAULT_DIR_PERMISSIONS = 'rwxr-xr-x';
 const DEFAULT_FILE_PERMISSIONS = 'rw-r--r--';
@@ -698,13 +715,23 @@ export class FileSystem {
       throw new NotADirectoryError(destParentPath);
     }
 
-    if (destParent.children.has(destName)) {
-      throw new AlreadyExistsError(destPath);
-    }
-
-    // Check for moving into self or descendant
+    // Check for moving into self or descendant (before touching the destination)
     if (this.isDescendantOrSelf(sourcePath, destPath)) {
       throw new FileSystemError('Cannot move directory into itself', 'EINVAL');
+    }
+
+    // If the destination already exists, real `mv` overwrites a regular file
+    // (and an empty directory). It refuses to clobber a non-empty directory.
+    const existingDest = destParent.children.get(destName);
+    if (existingDest) {
+      if (existingDest === sourceNode) {
+        // Moving a file onto itself is a no-op.
+        return sourceNode;
+      }
+      if (existingDest.type === 'directory' && existingDest.children.size > 0) {
+        throw new FileSystemError(`Directory not empty: ${destPath}`, 'ENOTEMPTY');
+      }
+      destParent.children.delete(destName);
     }
 
     // Remove from source parent
@@ -863,13 +890,13 @@ export class FileSystem {
    * Apply a filesystem state (from lesson/exercise configuration)
    * This resets the filesystem to match the provided state
    */
-  applyState(state: { root: any; cwd?: string }): void {
+  applyState(state: { root: SerializedNode; cwd?: string }): void {
     // Reset root
     this.root = this.createDirectoryNode('');
     this.root.parent = null;
-    
+
     // Recursively build the tree from state
-    const buildTree = (stateNode: any, parent: DirectoryNode): FileNode => {
+    const buildTree = (stateNode: SerializedNode, parent: DirectoryNode): FileNode => {
       const node: FileNode = {
         name: stateNode.name,
         type: stateNode.type,
@@ -912,21 +939,21 @@ export class FileSystem {
   /**
    * Serialize a node and its children
    */
-  private serializeNode(node: FileNode): object {
-    const result: any = {
+  private serializeNode(node: FileNode): SerializedNode {
+    const result: SerializedNode = {
       name: node.name,
       type: node.type,
       permissions: node.permissions,
       owner: node.owner,
       group: node.group,
-      created: node.created.toISOString(),
-      modified: node.modified.toISOString(),
+      createdAt: node.created.toISOString(),
+      modifiedAt: node.modified.toISOString(),
     };
 
     if (node.type === 'file') {
       result.content = node.content;
     } else {
-      result.children = Array.from(node.children.values()).map(child => 
+      result.children = Array.from(node.children.values()).map((child) =>
         this.serializeNode(child)
       );
     }

@@ -36,6 +36,10 @@ export interface CommandContext {
   args: string[];
   /** Raw input line */
   rawInput: string;
+  /** Standard input piped from a previous command (empty when not piped) */
+  stdin?: string;
+  /** True when this command's output is piped into another command (not a tty). */
+  pipedOutput?: boolean;
 }
 
 /**

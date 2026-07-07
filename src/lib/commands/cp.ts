@@ -64,9 +64,9 @@ export function execute(context: CommandContext): CommandResult {
   let resolvedDest: string;
   try {
     resolvedDest = fs.resolvePath(destPath, environment.cwd);
-  } catch (error: any) {
+  } catch (error) {
     return {
-      output: `cp: failed to access '${destPath}': ${error.message || 'Unknown error'}`,
+      output: `cp: failed to access '${destPath}': ${error instanceof Error ? error.message : 'Unknown error'}`,
       exitCode: 1,
     };
   }
@@ -123,8 +123,8 @@ export function execute(context: CommandContext): CommandResult {
       
       // Perform the copy
       fs.copyNode(resolvedSource, finalDest, true);
-    } catch (error: any) {
-      errors.push(`cp: cannot copy '${source}' to '${destPath}': ${error.message || 'Unknown error'}`);
+    } catch (error) {
+      errors.push(`cp: cannot copy '${source}' to '${destPath}': ${error instanceof Error ? error.message : 'Unknown error'}`);
     }
   }
   

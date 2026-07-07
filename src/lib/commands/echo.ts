@@ -24,101 +24,29 @@ export const metadata: CommandMetadata = {
 };
 
 export function execute(context: CommandContext): CommandResult {
-  const { fs, environment, args } = context;
-  
-  // Parse options
+  const { environment, args } = context;
+
+  // Leading -n flag suppresses the trailing newline. (Redirection with > / >>
+  // is handled by the shell layer before echo is invoked.)
+  const words = [...args];
   let noNewline = false;
-  let redirectFile: string | null = null;
-  let append = false;
-  const textParts: string[] = [];
-  
-  let i = 0;
-  while (i < args.length) {
-    const arg = args[i];
-    
-    if (arg === '-n') {
-      noNewline = true;
-    } else if (arg === '>' || arg === '>>') {
-      // Check if next argument exists
-      if (i + 1 < args.length) {
-        redirectFile = args[i + 1];
-        append = arg === '>>';
-        i++; // Skip the filename
-      }
-    } else if (arg.endsWith('>') || arg.endsWith('>>')) {
-      // Handle cases like "file.txt>" or "file.txt>>"
-      const match = arg.match(/^(.*)(>>?)$/);
-      if (match) {
-        const [, filename, operator] = match;
-        if (filename) {
-          textParts.push(filename);
-        }
-        if (i + 1 < args.length) {
-          redirectFile = args[i + 1];
-          append = operator === '>>';
-          i++;
-        }
-      }
-    } else {
-      textParts.push(arg);
-    }
-    
-    i++;
+  while (words[0] === '-n') {
+    noNewline = true;
+    words.shift();
   }
-  
-  // Look for redirection operators in text parts (handle "echo text > file" syntax)
-  const outputParts: string[] = [];
-  let j = 0;
-  while (j < textParts.length) {
-    const part = textParts[j];
-    if (part === '>' || part === '>>') {
-      if (j + 1 < textParts.length) {
-        redirectFile = textParts[j + 1];
-        append = part === '>>';
-        j += 2;
-        continue;
-      }
-    }
-    outputParts.push(part);
-    j++;
-  }
-  
-  // Join the text parts with spaces
-  let output = outputParts.join(' ');
-  
-  // Expand environment variables (e.g., $HOME, $USER)
-  output = output.replace(/\$([A-Za-z_][A-Za-z0-9_]*)/g, (_, varName) => {
-    return environment.variables?.[varName] || '';
-  });
-  
-  // Add newline unless -n flag
-  if (!noNewline) {
-    output += '\n';
-  }
-  
-  // Handle redirection
-  if (redirectFile) {
-    try {
-      const resolvedPath = fs.resolvePath(redirectFile, environment.cwd);
-      
-      if (append) {
-        fs.appendFile(resolvedPath, output);
-      } else {
-        fs.writeFile(resolvedPath, output);
-      }
-      
-      return {
-        output: '',
-        exitCode: 0,
-      };
-    } catch (error: any) {
-      return {
-        output: `echo: ${error.message || 'Unknown error'}`,
-        exitCode: 1,
-      };
-    }
-  }
-  
+
+  // Expand ${VAR} and $VAR from the environment. Undefined vars become empty.
+  const expand = (text: string): string =>
+    text
+      .replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (_, name) => environment.variables?.[name] ?? '')
+      .replace(/\$([A-Za-z_][A-Za-z0-9_]*)/g, (_, name) => environment.variables?.[name] ?? '');
+
+  const output = expand(words.join(' '));
+
+  // The terminal renders each result on its own line, so we return the text
+  // without a trailing newline; `noNewline` is accepted for shell familiarity.
+  void noNewline;
+
   return {
     output,
     exitCode: 0,

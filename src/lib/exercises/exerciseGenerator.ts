@@ -116,7 +116,7 @@ const createdDirectory = (dirname: string) => createTaskValidator((ctx) => {
   // Check in home directory where user typically creates directories
   const path = `/home/user/${dirname}`.replace(/\/+/g, '/');
   try {
-    const node = ctx.filesystem.getNode(path);
+    const node = ctx.filesystem.getNodeOrNull(path);
     const passed = node?.type === 'directory';
     return {
       passed,
@@ -146,8 +146,12 @@ const fileContains = (filename: string, content: string) => createTaskValidator(
   // Check in home directory where user typically creates files
   const path = `/home/user/${filename}`.replace(/\/+/g, '/');
   try {
-    const fileContent = ctx.filesystem.readFile(path);
-    const passed = fileContent?.includes(content) ?? false;
+    const fileContent = ctx.filesystem.readFile(path) ?? '';
+    // An empty required string means "the file must have some content" — not
+    // "anything passes" (String.includes('') is always true).
+    const passed = content === ''
+      ? fileContent.trim().length > 0
+      : fileContent.includes(content);
     return {
       passed,
       message: passed 
@@ -262,8 +266,8 @@ const exerciseTemplates: Omit<Exercise, 'id'>[] = [
       },
       {
         id: 'nav-4',
-        description: 'Go back to the parent directory',
-        validate: navigatedToPath('/home/user'),
+        description: 'Go back to the parent directory with cd ..',
+        validate: usedCommand('cd ..'),
         points: 20,
       },
     ],
@@ -530,6 +534,7 @@ const exerciseTemplates: Omit<Exercise, 'id'>[] = [
 export class ExerciseGenerator {
   private usedExercises: Set<string> = new Set();
   private currentDifficulty: ExerciseDifficulty = 'beginner';
+  private instanceCounter = 0;
 
   constructor() {
     this.reset();
@@ -545,28 +550,36 @@ export class ExerciseGenerator {
    */
   generateExercise(difficulty?: ExerciseDifficulty): Exercise {
     const targetDifficulty = difficulty || this.currentDifficulty;
-    
-    const available = exerciseTemplates.filter((_, index) => {
-      const id = `ex-${index}`;
-      return !this.usedExercises.has(id);
-    });
 
-    if (available.length === 0) {
-      // All exercises used, reset
-      this.usedExercises.clear();
+    // Prefer templates of the target difficulty that haven't been used recently.
+    const withIndex = exerciseTemplates.map((tpl, index) => ({ tpl, index }));
+    let unused = withIndex.filter(({ index }) => !this.usedExercises.has(`ex-${index}`));
+
+    // Narrow to the target difficulty; if every template of that difficulty has
+    // been used, recycle just that difficulty's templates (not all of them).
+    const difficultyKey = (e: { tpl: Omit<Exercise, 'id'> }) => e.tpl.difficulty === targetDifficulty;
+    let pool = unused.filter(difficultyKey);
+    if (pool.length === 0) {
+      // Reset the "used" set for this difficulty and try again.
+      for (const { index } of withIndex.filter(difficultyKey)) {
+        this.usedExercises.delete(`ex-${index}`);
+      }
+      unused = withIndex.filter(({ index }) => !this.usedExercises.has(`ex-${index}`));
+      pool = unused.filter(difficultyKey);
     }
+    // Last-resort fallback (e.g. a difficulty with no templates): any unused.
+    if (pool.length === 0) pool = unused.length > 0 ? unused : withIndex;
 
-    const candidates = available.filter(e => e.difficulty === targetDifficulty);
-    const pool = candidates.length > 0 ? candidates : available;
-    
-    const template = pool[Math.floor(Math.random() * pool.length)];
-    const id = `ex-${exerciseTemplates.indexOf(template)}-${Date.now()}`;
-    
-    this.usedExercises.add(id);
-    
+    const chosen = pool[Math.floor(Math.random() * pool.length)];
+    this.usedExercises.add(`ex-${chosen.index}`);
+
+    // Give each generated instance a unique id, and namespace its task ids so
+    // completion tracking never collides across exercises reusing task ids.
+    const instanceId = `ex-${chosen.index}-${++this.instanceCounter}`;
     return {
-      ...template,
-      id,
+      ...chosen.tpl,
+      id: instanceId,
+      tasks: chosen.tpl.tasks.map((t) => ({ ...t, id: `${instanceId}:${t.id}` })),
     };
   }
 
@@ -663,9 +676,10 @@ export class ExerciseGenerator {
    * Get difficulty progress
    */
   progressDifficulty(): void {
-    const order: ExerciseDifficulty[] = ['beginner', 'intermediate', 'advanced', 'expert'];
+    // Only advance through difficulties that actually have exercises defined.
+    const order: ExerciseDifficulty[] = ['beginner', 'intermediate', 'advanced'];
     const currentIndex = order.indexOf(this.currentDifficulty);
-    if (currentIndex < order.length - 1) {
+    if (currentIndex >= 0 && currentIndex < order.length - 1) {
       this.currentDifficulty = order[currentIndex + 1];
     }
   }

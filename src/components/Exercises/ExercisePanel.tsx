@@ -32,6 +32,17 @@ export const ExercisePanel: React.FC<ExercisePanelProps> = ({
   const [expandedTasks, setExpandedTasks] = useState<string[]>([]);
   const [difficulty, setDifficulty] = useState<'beginner' | 'intermediate' | 'advanced'>('beginner');
   const [copied, setCopied] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
+
+  // Live elapsed-time counter while an exercise is active.
+  useEffect(() => {
+    if (!isActive || startTime === 0) return;
+    setElapsed(Math.floor((Date.now() - startTime) / 1000));
+    const id = setInterval(() => {
+      setElapsed(Math.floor((Date.now() - startTime) / 1000));
+    }, 1000);
+    return () => clearInterval(id);
+  }, [isActive, startTime]);
   
   // Track completed task IDs persistently (once completed, stays completed)
   const [completedTaskIds, setCompletedTaskIds] = useState<Set<string>>(new Set());
@@ -336,7 +347,16 @@ export const ExercisePanel: React.FC<ExercisePanelProps> = ({
           <div className="flex items-center justify-between text-sm">
             <div className="flex items-center gap-2 text-gray-400">
               <Clock className="w-4 h-4" />
-              <span>Time limit: {Math.floor((currentExercise.timeLimit || 300) / 60)} minutes</span>
+              {(() => {
+                const limit = currentExercise.timeLimit || 300;
+                const over = elapsed > limit;
+                const fmt = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+                return (
+                  <span className={over ? 'text-rose-400' : ''}>
+                    {fmt(elapsed)} / {fmt(limit)}{over ? ' (over limit)' : ''}
+                  </span>
+                );
+              })()}
             </div>
             <button
               onClick={() => setShowHints(!showHints)}

@@ -95,21 +95,19 @@ function formatLongEntry(
 }
 
 /**
- * Sort files: directories first, then alphabetically
+ * Sort files alphabetically (case-insensitive), matching real `ls` default
+ * behavior (which does NOT group directories first).
  */
 function sortFiles(files: FileNode[]): FileNode[] {
-  return files.sort((a, b) => {
-    // Directories come first
-    if (a.type !== b.type) {
-      return a.type === 'directory' ? -1 : 1;
-    }
-    // Alphabetical sort (case-insensitive)
-    return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
-  });
+  return [...files].sort((a, b) =>
+    a.name.toLowerCase().localeCompare(b.name.toLowerCase())
+  );
 }
 
 export function execute(context: CommandContext): CommandResult {
-  const { fs, environment, args } = context;
+  const { fs, environment, args, pipedOutput } = context;
+  // When piped into another command, list one entry per line (like real ls).
+  const nameSeparator = pipedOutput ? '\n' : '  ';
   
   // Parse options
   let showAll = false;
@@ -174,14 +172,22 @@ export function execute(context: CommandContext): CommandResult {
       
       // It's a directory - list contents
       let files = fs.listDirectory(resolvedPath);
-      
+
       // Filter hidden files unless -a
       if (!showAll) {
         files = files.filter(f => !f.name.startsWith('.'));
       }
-      
+
       // Sort files
       files = sortFiles(files);
+
+      // With -a, real ls also lists the . and .. entries first.
+      if (showAll) {
+        const dot: FileNode = { ...node, name: '.' };
+        const parent = node.parent ?? node;
+        const dotDot: FileNode = { ...parent, name: '..' };
+        files = [dot, dotDot, ...files];
+      }
       
       // Format output
       if (paths.length > 1) {
@@ -192,14 +198,14 @@ export function execute(context: CommandContext): CommandResult {
       if (longFormat) {
         outputs.push(files.map(f => formatLongEntry(f, humanReadable)).join('\n'));
       } else {
-        outputs.push(files.map(f => f.name).join('  '));
+        outputs.push(files.map(f => f.name).join(nameSeparator));
       }
       
       // Add blank line between multiple directories
       if (i < paths.length - 1) {
         outputs.push('');
       }
-    } catch (error) {
+    } catch {
       outputs.push(`ls: cannot access '${path}': No such file or directory`);
       hasError = true;
     }

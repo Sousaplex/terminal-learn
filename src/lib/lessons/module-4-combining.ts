@@ -169,7 +169,7 @@ export const combiningCommandsModule: LessonModule = {
         {
           type: 'text',
           content:
-            "Let's put it all together! In this exercise, you'll create a complete project structure - something you\'ll do often as a developer.",
+            "Let's put it all together! In this exercise, you'll create a complete project structure - something you'll do often as a developer.",
         },
         {
           type: 'text',
@@ -199,12 +199,12 @@ export const combiningCommandsModule: LessonModule = {
         ],
         expectedCommands: ['mkdir -p myproject/src', 'echo "# My Project" > myproject/README.md'],
         validate: (ctx: ValidationContext): ValidationResult => {
-          const hasProject = ctx.filesystem.getNode('/home/user/myproject') !== null;
-          const hasSrc = ctx.filesystem.getNode('/home/user/myproject/src') !== null;
-          const hasDocs = ctx.filesystem.getNode('/home/user/myproject/docs') !== null;
-          const readmeNode = ctx.filesystem.getNode('/home/user/myproject/README.md');
+          const hasProject = ctx.filesystem.getNodeOrNull('/home/user/myproject') !== null;
+          const hasSrc = ctx.filesystem.getNodeOrNull('/home/user/myproject/src') !== null;
+          const hasDocs = ctx.filesystem.getNodeOrNull('/home/user/myproject/docs') !== null;
+          const readmeNode = ctx.filesystem.getNodeOrNull('/home/user/myproject/README.md');
           const hasReadme = readmeNode !== null && readmeNode.type === 'file';
-          const readmeContent = hasReadme ? (readmeNode as any).content || '' : '';
+          const readmeContent = hasReadme && readmeNode ? readmeNode.content || '' : '';
           const hasCorrectContent = readmeContent.includes('# My Project');
 
           if (hasProject && hasSrc && hasDocs && hasReadme && hasCorrectContent) {
@@ -298,15 +298,15 @@ export const combiningCommandsModule: LessonModule = {
         expectedCommands: ['mkdir Documents', 'mv *.txt Documents/', 'rm duplicate.txt'],
         validate: (ctx: ValidationContext): ValidationResult => {
           const downloadsPath = '/home/user/Downloads';
-          const hasDocuments = ctx.filesystem.getNode(`${downloadsPath}/Documents`) !== null;
-          const hasImages = ctx.filesystem.getNode(`${downloadsPath}/Images`) !== null;
+          const hasDocuments = ctx.filesystem.getNodeOrNull(`${downloadsPath}/Documents`) !== null;
+          const hasImages = ctx.filesystem.getNodeOrNull(`${downloadsPath}/Images`) !== null;
           const hasFile1InDocs =
-            ctx.filesystem.getNode(`${downloadsPath}/Documents/file1.txt`) !== null;
+            ctx.filesystem.getNodeOrNull(`${downloadsPath}/Documents/file1.txt`) !== null;
           const hasFile2InDocs =
-            ctx.filesystem.getNode(`${downloadsPath}/Documents/file2.txt`) !== null;
+            ctx.filesystem.getNodeOrNull(`${downloadsPath}/Documents/file2.txt`) !== null;
           const hasImageInImages =
-            ctx.filesystem.getNode(`${downloadsPath}/Images/image.png`) !== null;
-          const hasDuplicate = ctx.filesystem.getNode(`${downloadsPath}/duplicate.txt`) !== null;
+            ctx.filesystem.getNodeOrNull(`${downloadsPath}/Images/image.png`) !== null;
+          const hasDuplicate = ctx.filesystem.getNodeOrNull(`${downloadsPath}/duplicate.txt`) !== null;
 
           const checks = [hasDocuments, hasImages, hasFile1InDocs, hasFile2InDocs, hasImageInImages, !hasDuplicate];
           const passedChecks = checks.filter(Boolean).length;
@@ -392,7 +392,7 @@ export const combiningCommandsModule: LessonModule = {
         expectedCommands: ['cd /var/log', 'cat syslog', 'echo "Log analysis" > analysis.txt'],
         validate: (ctx: ValidationContext): ValidationResult => {
           const cwd = ctx.filesystem.cwd;
-          const hasAnalysis = ctx.filesystem.getNode('/var/log/analysis.txt') !== null;
+          const hasAnalysis = ctx.filesystem.getNodeOrNull('/var/log/analysis.txt') !== null;
 
           if (cwd === '/var/log' && hasAnalysis) {
             return success(
@@ -473,20 +473,20 @@ export const combiningCommandsModule: LessonModule = {
         ],
         validate: (ctx: ValidationContext): ValidationResult => {
           const basePath = '/home/user/Downloads';
-          const duplicateGone = ctx.filesystem.getNode(`${basePath}/duplicate.txt`) === null;
-          const hasOrganized = ctx.filesystem.getNode(`${basePath}/organized`) !== null;
-          const hasTextDir = ctx.filesystem.getNode(`${basePath}/organized/text`) !== null;
-          const hasImagesDir = ctx.filesystem.getNode(`${basePath}/organized/images`) !== null;
+          const duplicateGone = ctx.filesystem.getNodeOrNull(`${basePath}/duplicate.txt`) === null;
+          const hasOrganized = ctx.filesystem.getNodeOrNull(`${basePath}/organized`) !== null;
+          const hasTextDir = ctx.filesystem.getNodeOrNull(`${basePath}/organized/text`) !== null;
+          const hasImagesDir = ctx.filesystem.getNodeOrNull(`${basePath}/organized/images`) !== null;
 
           // Check if files were moved from Downloads root
-          const file1Moved = ctx.filesystem.getNode(`${basePath}/file1.txt`) === null;
-          const file2Moved = ctx.filesystem.getNode(`${basePath}/file2.txt`) === null;
-          const pngMoved = ctx.filesystem.getNode(`${basePath}/image.png`) === null;
+          const file1Moved = ctx.filesystem.getNodeOrNull(`${basePath}/file1.txt`) === null;
+          const file2Moved = ctx.filesystem.getNodeOrNull(`${basePath}/file2.txt`) === null;
+          const pngMoved = ctx.filesystem.getNodeOrNull(`${basePath}/image.png`) === null;
           
           // Verify files are in the correct destination directories
-          const file1InText = ctx.filesystem.getNode(`${basePath}/organized/text/file1.txt`) !== null;
-          const file2InText = ctx.filesystem.getNode(`${basePath}/organized/text/file2.txt`) !== null;
-          const pngInImages = ctx.filesystem.getNode(`${basePath}/organized/images/image.png`) !== null;
+          const file1InText = ctx.filesystem.getNodeOrNull(`${basePath}/organized/text/file1.txt`) !== null;
+          const file2InText = ctx.filesystem.getNodeOrNull(`${basePath}/organized/text/file2.txt`) !== null;
+          const pngInImages = ctx.filesystem.getNodeOrNull(`${basePath}/organized/images/image.png`) !== null;
 
           const checks = [
             duplicateGone,

@@ -4,17 +4,20 @@ import {
   Circle,
   Play,
   Terminal,
-  FolderOpen,
   FileText,
   Settings,
-  Shield,
-  Lightbulb,
+  Compass,
+  FolderTree,
+  Workflow,
+  ChevronDown,
+  ChevronRight,
 } from 'lucide-react';
 import type { LessonModule } from '../../types';
 
 interface SidebarProps {
   modules: LessonModule[];
   activeModuleId: string;
+  activeLessonId?: string;
   onSelectModule: (moduleId: string) => void;
   completedLessons: string[];
   onSelectLesson?: (lessonId: string) => void;
@@ -23,14 +26,14 @@ interface SidebarProps {
 const getModuleIcon = (iconName?: string) => {
   const iconClass = "w-5 h-5";
   switch (iconName) {
-    case 'navigation':
-      return <FolderOpen className={iconClass} />;
-    case 'files':
+    case 'compass':
+      return <Compass className={iconClass} />;
+    case 'folder-tree':
+      return <FolderTree className={iconClass} />;
+    case 'file-text':
       return <FileText className={iconClass} />;
-    case 'permissions':
-      return <Shield className={iconClass} />;
-    case 'shortcuts':
-      return <Lightbulb className={iconClass} />;
+    case 'workflow':
+      return <Workflow className={iconClass} />;
     case 'settings':
       return <Settings className={iconClass} />;
     default:
@@ -54,9 +57,10 @@ const getDifficultyColor = (difficulty: string) => {
 export const Sidebar: React.FC<SidebarProps> = ({
   modules,
   activeModuleId,
+  activeLessonId,
   onSelectModule,
   completedLessons,
-  onSelectLesson: _onSelectLesson,
+  onSelectLesson,
 }) => {
   const calculateModuleProgress = (module: LessonModule): number => {
     if (module.lessons.length === 0) return 0;
@@ -99,8 +103,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
           const inProgress = isModuleInProgress(module);
 
           return (
+            <div key={module.id}>
             <button
-              key={module.id}
               onClick={() => onSelectModule(module.id)}
               className={`
                 w-full text-left px-4 py-3 transition-all duration-200
@@ -172,8 +176,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   </div>
                 </div>
 
-                {/* Status Indicator */}
-                <div className="flex-shrink-0 self-center">
+                {/* Status Indicator + expand chevron */}
+                <div className="flex-shrink-0 self-center flex items-center gap-1">
                   {isComplete ? (
                     <CheckCircle2 className="w-5 h-5 text-emerald-500" />
                   ) : inProgress ? (
@@ -181,9 +185,47 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   ) : (
                     <Circle className="w-5 h-5 text-gray-300" />
                   )}
+                  {isActive ? (
+                    <ChevronDown className="w-4 h-4 text-gray-400" />
+                  ) : (
+                    <ChevronRight className="w-4 h-4 text-gray-300" />
+                  )}
                 </div>
               </div>
             </button>
+
+            {/* Lesson list for the active module */}
+            {isActive && onSelectLesson && (
+              <ul className="bg-white pb-2">
+                {module.lessons.map((lesson, lessonIndex) => {
+                  const lessonDone = completedLessons.includes(lesson.id);
+                  const lessonActive = lesson.id === activeLessonId;
+                  return (
+                    <li key={lesson.id}>
+                      <button
+                        onClick={() => onSelectLesson(lesson.id)}
+                        className={`
+                          w-full text-left pl-16 pr-4 py-2 flex items-center gap-2 text-sm transition-colors
+                          ${lessonActive
+                            ? 'bg-emerald-50 text-emerald-800 font-medium'
+                            : 'text-gray-600 hover:bg-gray-50'}
+                        `}
+                      >
+                        {lessonDone ? (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-500 flex-shrink-0" />
+                        ) : (
+                          <Circle className="w-4 h-4 text-gray-300 flex-shrink-0" />
+                        )}
+                        <span className="truncate">
+                          {lessonIndex + 1}. {lesson.title}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            </div>
           );
         })}
       </div>

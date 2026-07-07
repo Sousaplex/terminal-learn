@@ -4,7 +4,7 @@
  * Returns a special signal that tells the terminal to clear its screen.
  */
 
-import type { CommandContext, CommandResult, CommandMetadata } from './types';
+import type { CommandResult, CommandMetadata } from './types';
 
 export const metadata: CommandMetadata = {
   name: 'clear',
@@ -16,7 +16,7 @@ export const metadata: CommandMetadata = {
   ],
 };
 
-export function execute(_context: CommandContext): CommandResult {
+export function execute(): CommandResult {
   return {
     output: '',
     exitCode: 0,

@@ -139,10 +139,11 @@ export const readingWritingModule: LessonModule = {
         expectedCommands: ['cat notes.txt'],
         validate: (ctx: ValidationContext): ValidationResult => {
           const lastCmd = ctx.lastCommand.trim();
-          if (lastCmd === 'cat notes.txt') {
+          // Accept cat notes.txt and reasonable variants (./notes.txt, extra files).
+          if (lastCmd.startsWith('cat ') && lastCmd.includes('notes.txt')) {
             return success('Great! You viewed the contents of notes.txt.');
           }
-          if (lastCmd.startsWith('cat ') && !lastCmd.includes('notes.txt')) {
+          if (lastCmd.startsWith('cat ')) {
             return failure('You used cat, but on the wrong file.', 'Type "cat notes.txt"');
           }
           return failure('Use cat to view notes.txt.', 'Type "cat notes.txt"');
@@ -207,7 +208,7 @@ TODO:
         ],
         expectedCommands: ['cat notes.txt tasks.txt > combined.txt'],
         validate: (ctx: ValidationContext): ValidationResult => {
-          const hasCombined = ctx.filesystem.getNode('/home/user/combined.txt') !== null;
+          const hasCombined = ctx.filesystem.getNodeOrNull('/home/user/combined.txt') !== null;
 
           if (hasCombined) {
             return success('Perfect! You combined two files into one.');
@@ -321,7 +322,7 @@ TODO:
         },
         {
           type: 'text',
-          content: 'You can create multi-line files by using echo multiple times:',
+          content: 'Watch out: running > repeatedly does NOT build a multi-line file - each > replaces everything. To add more lines, use the >> (append) operator you\'ll learn in the next lesson.',
         },
         {
           type: 'command',
@@ -344,7 +345,7 @@ TODO:
         ],
         expectedCommands: ['echo "Buy groceries" > todo.txt', 'echo Buy groceries > todo.txt'],
         validate: (ctx: ValidationContext): ValidationResult => {
-          const node = ctx.filesystem.getNode('/home/user/todo.txt');
+          const node = ctx.filesystem.getNodeOrNull('/home/user/todo.txt');
           if (node && node.type === 'file') {
             const content = node.content || '';
             if (content.includes('Buy groceries')) {
@@ -424,7 +425,7 @@ Third item`,
         ],
         expectedCommands: ['echo "Buy groceries" > todo.txt', 'echo "Walk the dog" >> todo.txt'],
         validate: (ctx: ValidationContext): ValidationResult => {
-          const node = ctx.filesystem.getNode('/home/user/todo.txt');
+          const node = ctx.filesystem.getNodeOrNull('/home/user/todo.txt');
           if (node && node.type === 'file') {
             const content = node.content || '';
             const hasGroceries = content.includes('Buy groceries');

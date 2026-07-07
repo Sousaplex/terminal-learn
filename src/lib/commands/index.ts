@@ -32,6 +32,12 @@ import * as open from './open';
 import * as npm from './npm';
 import * as brew from './brew';
 import * as exportCmd from './export';
+import * as grep from './grep';
+import * as wc from './wc';
+import * as head from './head';
+import * as tail from './tail';
+import * as sort from './sort';
+import * as uniq from './uniq';
 
 import type { CommandFunction, CommandMetadata } from './types';
 
@@ -55,6 +61,12 @@ export const commands: Record<string, CommandFunction> = {
   npm: npm.execute,
   brew: brew.execute,
   export: exportCmd.execute,
+  grep: grep.execute,
+  wc: wc.execute,
+  head: head.execute,
+  tail: tail.execute,
+  sort: sort.execute,
+  uniq: uniq.execute,
 };
 
 /**
@@ -77,6 +89,12 @@ export const commandMetadata: Record<string, CommandMetadata> = {
   npm: npm.metadata,
   brew: brew.metadata,
   export: exportCmd.metadata,
+  grep: grep.metadata,
+  wc: wc.metadata,
+  head: head.metadata,
+  tail: tail.metadata,
+  sort: sort.metadata,
+  uniq: uniq.metadata,
 };
 
 /**
@@ -117,7 +135,7 @@ export function getAllMetadata(): CommandMetadata[] {
 }
 
 // Re-export individual commands for direct access
-export { ls, cd, pwd, mkdir, touch, rm, cp, mv, cat, echo, clear, help, open, npm, brew };
+export { ls, cd, pwd, mkdir, touch, rm, cp, mv, cat, echo, clear, help, open, npm, brew, grep, wc, head, tail, sort, uniq };
 
 /**
  * Alias for commands registry - maintained for backward compatibility

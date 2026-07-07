@@ -238,17 +238,16 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({ currentPath, filesys
           )}
         </div>
         
-        {/* Render home directory contents - expanded to show current path */}
+        {/* Render the whole tree from root, expanded along the current path */}
         {(() => {
           try {
-            const homeNode = filesystem.getNode('/home');
-            if (homeNode && homeNode.type === 'directory' && homeNode.children) {
-              return Array.from(homeNode.children.values()).map((child) => {
-                // Check if this child is in the current path
+            const root = filesystem.getNode('/');
+            if (root && root.type === 'directory' && root.children) {
+              return Array.from(root.children.values()).map((child) => {
                 const childPath = '/' + child.name;
-                const isInPath = currentPath.startsWith(childPath) || 
-                  currentPath.includes('/' + child.name + '/');
-                
+                const isInPath =
+                  currentPath === childPath || currentPath.startsWith(childPath + '/');
+
                 return (
                   <FileTreeItem
                     key={child.name}

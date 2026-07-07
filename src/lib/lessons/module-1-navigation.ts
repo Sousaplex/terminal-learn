@@ -332,8 +332,9 @@ export const navigationModule: LessonModule = {
         ],
         expectedCommands: ['ls'],
         validate: (ctx: ValidationContext): ValidationResult => {
-          const lastCmd = ctx.lastCommand.trim().toLowerCase();
-          if (lastCmd === 'ls') {
+          const lastCmd = ctx.lastCommand.trim();
+          // Accept `ls` and any variant (ls -l, ls Documents, ls -a, ...).
+          if (lastCmd === 'ls' || lastCmd.startsWith('ls ')) {
             return success('Excellent! You can now see what files and directories are available.');
           }
           return failure('Use the ls command to list directory contents.', 'Type "ls" and press Enter');
@@ -594,11 +595,13 @@ drwxr-xr-x 2 user user 4096 Jan  1 10:00 Downloads`,
           const cwd = ctx.filesystem.cwd;
           const history = ctx.commandHistory.map((c) => c.trim());
 
-          // Check if they've been to /var/log and returned to /home/user
+          // Check they reached var/log using a RELATIVE path (objective forbids
+          // a leading /). `cd ../../var/log` passes; `cd /var/log` does not.
           const wentToVarLog = history.some(
             (cmd) =>
-              cmd.includes('var/log') ||
-              cmd === 'cd /var/log'
+              cmd.startsWith('cd') &&
+              cmd.includes('var/log') &&
+              !/cd\s+\//.test(cmd)
           );
 
           if (cwd === '/home/user' && wentToVarLog) {

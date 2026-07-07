@@ -91,7 +91,7 @@ export function execute(context: CommandContext): CommandResult {
   let resolvedPath: string;
   try {
     resolvedPath = fs.resolvePath(target, environment.cwd);
-  } catch (error) {
+  } catch {
     return {
       output: `cd: ${target}: No such file or directory`,
       exitCode: 1,

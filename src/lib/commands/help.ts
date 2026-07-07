@@ -21,6 +21,13 @@ import { metadata as clearMetadata } from './clear';
 import { metadata as openMetadata } from './open';
 import { metadata as npmMetadata } from './npm';
 import { metadata as brewMetadata } from './brew';
+import { metadata as exportMetadata } from './export';
+import { metadata as grepMetadata } from './grep';
+import { metadata as wcMetadata } from './wc';
+import { metadata as headMetadata } from './head';
+import { metadata as tailMetadata } from './tail';
+import { metadata as sortMetadata } from './sort';
+import { metadata as uniqMetadata } from './uniq';
 
 export const metadata: CommandMetadata = {
   name: 'help',
@@ -41,6 +48,9 @@ const allCommands: CommandMetadata[] = [
   clearMetadata,
   cpMetadata,
   echoMetadata,
+  exportMetadata,
+  grepMetadata,
+  headMetadata,
   lsMetadata,
   mkdirMetadata,
   mvMetadata,
@@ -48,7 +58,11 @@ const allCommands: CommandMetadata[] = [
   openMetadata,
   pwdMetadata,
   rmMetadata,
+  sortMetadata,
+  tailMetadata,
   touchMetadata,
+  uniqMetadata,
+  wcMetadata,
 ];
 
 function formatCommandHelp(cmd: CommandMetadata): string {

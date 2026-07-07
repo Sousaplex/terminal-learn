@@ -6,11 +6,11 @@ import {
   Play,
   Lock,
   Terminal,
-  FolderOpen,
   FileText,
   Settings,
-  Shield,
-  Lightbulb,
+  Compass,
+  FolderTree,
+  Workflow,
 } from 'lucide-react';
 import type { LessonModule } from '../../types';
 
@@ -24,14 +24,14 @@ interface LessonCardProps {
 
 const getModuleIcon = (iconName?: string, className = 'w-6 h-6') => {
   switch (iconName) {
-    case 'navigation':
-      return <FolderOpen className={className} />;
-    case 'files':
+    case 'compass':
+      return <Compass className={className} />;
+    case 'folder-tree':
+      return <FolderTree className={className} />;
+    case 'file-text':
       return <FileText className={className} />;
-    case 'permissions':
-      return <Shield className={className} />;
-    case 'shortcuts':
-      return <Lightbulb className={className} />;
+    case 'workflow':
+      return <Workflow className={className} />;
     case 'settings':
       return <Settings className={className} />;
     default:

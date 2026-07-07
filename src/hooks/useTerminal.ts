@@ -7,8 +7,8 @@
 
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { FileSystem } from '../lib/filesystem/FileSystem';
-import { commands } from '../lib/commands/index';
-import type { TerminalLine, CommandResult } from '../types/index';
+import { commands, brew } from '../lib/commands/index';
+import type { TerminalLine, CommandResult, FileSystemState } from '../types/index';
 
 // Environment configuration
 const ENV = {
@@ -119,6 +119,96 @@ function parseRedirection(args: string[]): {
 }
 
 /**
+ * Split a command line into sequential segments separated by ; && ||,
+ * respecting quotes. Each segment carries the operator that precedes it.
+ */
+type SequenceOp = ';' | '&&' | '||';
+function splitSequence(input: string): { op: SequenceOp; command: string }[] {
+  const parts: { op: SequenceOp; command: string }[] = [];
+  let current = '';
+  let op: SequenceOp = ';';
+  let inQuotes = false;
+  let quoteChar = '';
+
+  for (let i = 0; i < input.length; i++) {
+    const c = input[i];
+    const next = input[i + 1];
+
+    if (inQuotes) {
+      current += c;
+      if (c === quoteChar) inQuotes = false;
+      continue;
+    }
+    if (c === '"' || c === "'") {
+      inQuotes = true;
+      quoteChar = c;
+      current += c;
+      continue;
+    }
+    if (c === ';') {
+      parts.push({ op, command: current });
+      current = '';
+      op = ';';
+      continue;
+    }
+    if (c === '&' && next === '&') {
+      parts.push({ op, command: current });
+      current = '';
+      op = '&&';
+      i++;
+      continue;
+    }
+    if (c === '|' && next === '|') {
+      parts.push({ op, command: current });
+      current = '';
+      op = '||';
+      i++;
+      continue;
+    }
+    current += c;
+  }
+  parts.push({ op, command: current });
+
+  return parts
+    .map((p) => ({ op: p.op, command: p.command.trim() }))
+    .filter((p) => p.command.length > 0);
+}
+
+/**
+ * Split a single command segment into pipe stages (by a single |),
+ * respecting quotes. A doubled || is never reached here (handled upstream).
+ */
+function splitPipes(input: string): string[] {
+  const stages: string[] = [];
+  let current = '';
+  let inQuotes = false;
+  let quoteChar = '';
+
+  for (let i = 0; i < input.length; i++) {
+    const c = input[i];
+    if (inQuotes) {
+      current += c;
+      if (c === quoteChar) inQuotes = false;
+      continue;
+    }
+    if (c === '"' || c === "'") {
+      inQuotes = true;
+      quoteChar = c;
+      current += c;
+      continue;
+    }
+    if (c === '|') {
+      stages.push(current.trim());
+      current = '';
+      continue;
+    }
+    current += c;
+  }
+  stages.push(current.trim());
+  return stages.filter((s) => s.length > 0);
+}
+
+/**
  * Build the prompt string for the terminal
  */
 function buildPrompt(path: string): string {
@@ -201,6 +291,7 @@ export function useTerminal() {
    */
   const resetFilesystem = useCallback(() => {
     fsRef.current = new FileSystem();
+    brew.resetState();
     setCurrentPath(ENV.home);
     setCommandHistory([]);
     setHistoryIndex(-1);
@@ -215,8 +306,9 @@ export function useTerminal() {
   /**
    * Apply a lesson filesystem state
    */
-  const applyLessonState = useCallback((state: { root: any; cwd?: string }) => {
+  const applyLessonState = useCallback((state: FileSystemState) => {
     fsRef.current.applyState(state);
+    brew.resetState();
     setCurrentPath(state.cwd || ENV.home);
     setCommandHistory([]);
     setHistoryIndex(-1);
@@ -232,26 +324,27 @@ export function useTerminal() {
    * Handle output redirection to a file
    */
   const handleRedirection = useCallback(
-    (content: string, redirect: { type: '>' | '>>'; file: string }): boolean => {
+    (content: string, redirect: { type: '>' | '>>'; file: string }, basePath: string): boolean => {
       const fs = fsRef.current;
       const absolutePath = redirect.file.startsWith('/')
         ? redirect.file
-        : `${currentPath}/${redirect.file}`;
+        : fs.resolvePath(redirect.file, basePath);
 
       try {
+        // Command output already omits a trailing newline; add one back so the
+        // written file ends with a newline like a real shell redirect.
+        const payload = content.endsWith('\n') ? content : content + '\n';
         if (redirect.type === '>') {
-          // Overwrite
-          fs.writeFile(absolutePath, content + '\n');
+          fs.writeFile(absolutePath, payload);
         } else {
-          // Append
-          fs.appendFile(absolutePath, content + '\n');
+          fs.appendFile(absolutePath, payload);
         }
         return true;
-      } catch (error) {
+      } catch {
         return false;
       }
     },
-    [currentPath]
+    []
   );
 
   /**
@@ -308,140 +401,177 @@ export function useTerminal() {
         });
       
       return matches;
-    } catch (err) {
+    } catch {
       return [];
     }
   }, [currentPath]);
 
   /**
-   * Execute a command (supports chaining with ;)
+   * Execute a full command line. Supports:
+   *   - sequencing:   cmd1 ; cmd2
+   *   - conditionals: cmd1 && cmd2   /   cmd1 || cmd2
+   *   - pipes:        cmd1 | cmd2
+   *   - redirection:  cmd > file   /   cmd >> file
+   * The working directory is threaded through the whole line, so
+   * `cd projects && ls` and `cd projects ; ls` reflect the new directory.
    */
   const executeCommand = useCallback(
     async (input: string) => {
       const trimmedInput = input.trim();
-      
-      // Handle empty input
-      if (!trimmedInput) {
-        return;
-      }
+      if (!trimmedInput) return;
 
-      // Check for command chaining with semicolons
-      if (trimmedInput.includes(';')) {
-        const commands = trimmedInput.split(';').map(cmd => cmd.trim()).filter(cmd => cmd.length > 0);
-        for (const cmd of commands) {
-          await executeCommand(cmd);
-        }
-        return;
-      }
-
-      // Save current filesystem state before executing command
+      // Snapshot filesystem before the line runs (for change detection / validation)
       previousFsRef.current = fsRef.current.clone();
-      
-      // Add the prompt line (what the user typed)
-      const prompt = buildPrompt(currentPath);
-      addLine('prompt', `${prompt} ${trimmedInput}`);
 
-      // Update command history
-      setCommandHistory((prev) => {
-        // Don't add duplicates at the end
-        if (prev.length > 0 && prev[prev.length - 1] === trimmedInput) {
-          return prev;
-        }
-        return [...prev, trimmedInput];
-      });
+      // Echo the prompt line exactly as typed
+      addLine('prompt', `${buildPrompt(currentPath)} ${trimmedInput}`);
+
+      // History (skip consecutive duplicates)
+      setCommandHistory((prev) =>
+        prev.length > 0 && prev[prev.length - 1] === trimmedInput ? prev : [...prev, trimmedInput]
+      );
       setHistoryIndex(-1);
       setLastCommand(trimmedInput);
 
-      // Parse command line
-      const allArgs = parseCommandLine(trimmedInput);
-      const { args, redirect } = parseRedirection(allArgs);
+      const buildEnv = (path: string) => ({
+        cwd: path,
+        previousCwd: previousPathRef.current,
+        // Expose PWD/OLDPWD dynamically so `echo $PWD` reflects the live directory.
+        variables: {
+          ...envVarsRef.current,
+          PWD: path,
+          OLDPWD: previousPathRef.current,
+        },
+        user: ENV.username,
+        hostname: ENV.hostname,
+        home: ENV.home,
+      });
 
-      if (args.length === 0) {
-        return;
-      }
-
-      const commandName = args[0].toLowerCase();
-      const commandArgs = args.slice(1);
-
-      // Handle special commands
-      if (commandName === 'clear') {
-        clearTerminal();
-        return;
-      }
-
-      if (commandName === 'cd') {
-        const targetPath = commandArgs[0] || ENV.home;
-        const absolutePath = targetPath.startsWith('/')
-          ? targetPath
-          : fsRef.current.resolvePath(targetPath, currentPath);
-
-        try {
-          // Check if path exists and is a directory
-          const node = fsRef.current.getNode(absolutePath);
-          if (node.type !== 'directory') {
-            addLine('error', `cd: ${targetPath}: Not a directory`);
-            return;
-          }
-          // Track previous directory before changing
-          previousPathRef.current = currentPath;
-          setCurrentPath(absolutePath);
-        } catch (error) {
-          addLine('error', `cd: ${targetPath}: No such file or directory`);
-        }
-        return;
-      }
-
-      // Look up command in registry
-      const command = commands[commandName];
-
-      if (!command) {
-        addLine('error', `${commandName}: command not found`);
-        return;
-      }
-
-      // Execute command
-      let result: CommandResult;
-      try {
-        const commandResult = command({
-          fs: fsRef.current,
-          environment: {
-            cwd: currentPath,
-            previousCwd: previousPathRef.current,
-            variables: envVarsRef.current,
-            user: ENV.username,
-            hostname: ENV.hostname,
-            home: ENV.home,
-          },
-          args: commandArgs,
-          rawInput: trimmedInput,
-        });
-        // Handle both sync and async command results
-        result = await Promise.resolve(commandResult);
-      } catch (error) {
-        result = {
-          output: error instanceof Error ? error.message : 'Unknown error',
-          exitCode: 1,
-        } as CommandResult;
-      }
-
-      // Handle redirection if present
-      if (redirect && result.output) {
-        const success = handleRedirection(result.output, redirect);
-        if (!success) {
-          addLine('error', `Failed to write to ${redirect.file}`);
-          return;
-        }
-        // Don't show output when redirecting to file
-        return;
-      }
-
-      // Add output to lines
-      if (result.output) {
-        const outputLines = result.output.split('\n');
+      const printResult = (result: CommandResult) => {
+        if (!result.output) return;
         const isError = result.error === true;
-        outputLines.forEach((line: string) => {
-          addLine(isError ? 'error' : 'output', line);
-        });
+        result.output.split('\n').forEach((line) => addLine(isError ? 'error' : 'output', line));
+      };
+
+      // Run a single pipeline (one or more stages joined by |) against basePath.
+      const runPipeline = async (
+        segment: string,
+        basePath: string
+      ): Promise<{ exitCode: number }> => {
+        const stages = splitPipes(segment);
+        let stdin: string | undefined;
+        let exitCode = 0;
+
+        for (let i = 0; i < stages.length; i++) {
+          const isLast = i === stages.length - 1;
+          const allArgs = parseCommandLine(stages[i]);
+          const { args, redirect } = parseRedirection(allArgs);
+          if (args.length === 0) continue;
+
+          const name = args[0].toLowerCase();
+          const command = commands[name];
+          if (!command) {
+            addLine('error', `${name}: command not found`);
+            return { exitCode: 127 };
+          }
+
+          let result: CommandResult;
+          try {
+            result = await Promise.resolve(
+              command({
+                fs: fsRef.current,
+                environment: buildEnv(basePath),
+                args: args.slice(1),
+                rawInput: stages[i],
+                stdin,
+                pipedOutput: !isLast,
+              })
+            );
+          } catch (error) {
+            result = {
+              output: error instanceof Error ? error.message : 'Unknown error',
+              error: true,
+              exitCode: 1,
+            };
+          }
+
+          exitCode = result.exitCode;
+
+          if (isLast) {
+            if (redirect) {
+              if (!handleRedirection(result.output, redirect, basePath)) {
+                addLine('error', `Failed to write to ${redirect.file}`);
+                return { exitCode: 1 };
+              }
+              return { exitCode };
+            }
+            printResult(result);
+          } else {
+            // Feed this stage's output to the next stage as stdin
+            stdin = result.output;
+          }
+        }
+        return { exitCode };
+      };
+
+      // Handle a `cd` segment, returning the resulting path (or null on error).
+      const runCd = (args: string[], basePath: string): string | null => {
+        const target = args[0] === '-'
+          ? previousPathRef.current
+          : args[0] || ENV.home;
+        const absolutePath = target.startsWith('/')
+          ? fsRef.current.resolvePath(target, basePath)
+          : fsRef.current.resolvePath(target, basePath);
+        const node = fsRef.current.getNodeOrNull(absolutePath);
+        if (!node) {
+          addLine('error', `cd: ${args[0] ?? ''}: No such file or directory`);
+          return null;
+        }
+        if (node.type !== 'directory') {
+          addLine('error', `cd: ${args[0]}: Not a directory`);
+          return null;
+        }
+        if (args[0] === '-') addLine('output', absolutePath);
+        return absolutePath;
+      };
+
+      // Walk the sequence, threading the working directory and honoring && / ||.
+      let workingPath = currentPath;
+      let lastExit = 0;
+      const segments = splitSequence(trimmedInput);
+
+      for (const seg of segments) {
+        if (seg.op === '&&' && lastExit !== 0) continue;
+        if (seg.op === '||' && lastExit === 0) continue;
+
+        const stages = splitPipes(seg.command);
+        const firstArgs = parseCommandLine(stages[0]);
+        const name = firstArgs[0]?.toLowerCase();
+
+        // clear and cd are shell built-ins handled outside the pipeline runner.
+        if (stages.length === 1 && name === 'clear') {
+          clearTerminal();
+          lastExit = 0;
+          continue;
+        }
+        if (stages.length === 1 && name === 'cd') {
+          const newPath = runCd(firstArgs.slice(1), workingPath);
+          if (newPath === null) {
+            lastExit = 1;
+          } else {
+            if (newPath !== workingPath) previousPathRef.current = workingPath;
+            workingPath = newPath;
+            lastExit = 0;
+          }
+          continue;
+        }
+
+        const { exitCode } = await runPipeline(seg.command, workingPath);
+        lastExit = exitCode;
+      }
+
+      if (workingPath !== currentPath) {
+        setCurrentPath(workingPath);
       }
     },
     [addLine, currentPath, clearTerminal, handleRedirection]

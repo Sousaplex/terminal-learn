@@ -27,10 +27,21 @@ An interactive web application for learning terminal commands and shell navigati
 - Navigation: `pwd`, `cd`, `ls`, `open`
 - File Management: `mkdir`, `touch`, `cp`, `mv`, `rm`, `rmdir`
 - File Reading: `cat`
+- Text Processing: `grep`, `wc`, `head`, `tail`, `sort`, `uniq`
 - Output: `echo`, `clear`
 - Help: `help`
 - Package Managers: `brew`, `npm`
 - Environment: `export`
+
+### Combining commands
+
+The shell supports sequencing and piping:
+
+- `cmd1 ; cmd2` — run commands in sequence
+- `cmd1 && cmd2` — run `cmd2` only if `cmd1` succeeds
+- `cmd1 || cmd2` — run `cmd2` only if `cmd1` fails
+- `cmd1 | cmd2` — pipe `cmd1`'s output into `cmd2` (e.g. `ls | grep .txt`, `cat log.txt | wc -l`)
+- `cmd > file` / `cmd >> file` — redirect output (overwrite / append)
 
 ## Tech Stack
 

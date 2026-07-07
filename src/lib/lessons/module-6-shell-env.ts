@@ -318,9 +318,12 @@ export const shellEnvModule: LessonModule = {
         expectedCommands: ['echo $HOME', 'echo $USER', 'echo $PATH'],
         validate: (ctx: ValidationContext): ValidationResult => {
           const history = ctx.commandHistory.map(cmd => cmd.trim());
-          const checkedHome = history.some(cmd => cmd === 'echo $HOME');
-          const checkedUser = history.some(cmd => cmd === 'echo $USER');
-          const checkedPath = history.some(cmd => cmd === 'echo $PATH');
+          // Accept quoted/braced forms too: echo "$HOME", echo ${HOME}, etc.
+          const echoed = (name: string) =>
+            history.some(cmd => /^echo\b/.test(cmd) && new RegExp(`\\$\\{?${name}\\}?`).test(cmd));
+          const checkedHome = echoed('HOME');
+          const checkedUser = echoed('USER');
+          const checkedPath = echoed('PATH');
           
           const count = [checkedHome, checkedUser, checkedPath].filter(Boolean).length;
           
@@ -537,8 +540,12 @@ export const shellEnvModule: LessonModule = {
         validate: (ctx: ValidationContext): ValidationResult => {
           const cwd = ctx.filesystem.cwd;
           const history = ctx.commandHistory.map(cmd => cmd.trim());
-          const ranScript = history.some(cmd => cmd === './hello.sh');
-          
+          // The script lives in scripts/. Accept running it from that directory
+          // (cd scripts, then ./hello.sh) or by its relative path from home.
+          const ranScript =
+            history.includes('./scripts/hello.sh') ||
+            (history.includes('cd scripts') && history.includes('./hello.sh'));
+
           if (ranScript) {
             return success(
               'Excellent! You successfully ran a shell script. This is how automation works in Unix systems!'

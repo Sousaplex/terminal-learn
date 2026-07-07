@@ -19,7 +19,18 @@ export const metadata: CommandMetadata = {
 };
 
 // Module-level Set to track installed packages across calls
-const installedPackages = new Set<string>(['node', 'git', 'wget', 'tree']);
+const DEFAULT_INSTALLED = ['node', 'git', 'wget', 'tree'];
+const installedPackages = new Set<string>(DEFAULT_INSTALLED);
+
+/**
+ * Reset the simulated brew state back to defaults. Called when the virtual
+ * filesystem is reset (new lesson/exercise) so "installed" packages don't
+ * leak across lessons.
+ */
+export function resetState(): void {
+  installedPackages.clear();
+  for (const pkg of DEFAULT_INSTALLED) installedPackages.add(pkg);
+}
 
 // Simulated formula database
 const SIMULATED_FORMULAS: Record<string, { version: string; description: string; size: string }> = {

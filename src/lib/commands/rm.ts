@@ -94,9 +94,9 @@ export function execute(context: CommandContext): CommandResult {
       
       // Delete the node
       fs.deleteNode(resolvedPath, recursive);
-    } catch (error: any) {
+    } catch (error) {
       if (!force) {
-        errors.push(`rm: cannot remove '${path}': ${error.message || 'Unknown error'}`);
+        errors.push(`rm: cannot remove '${path}': ${error instanceof Error ? error.message : 'Unknown error'}`);
       }
     }
   }

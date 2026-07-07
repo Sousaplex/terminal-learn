@@ -67,16 +67,16 @@ export function execute(context: CommandContext): CommandResult {
         
         fs.createDirectory(resolvedPath);
       }
-    } catch (error: any) {
-      if (error.message?.includes('File exists')) {
+    } catch (error) {
+      if (error instanceof Error && error.message.includes('File exists')) {
         if (!recursive) {
           errors.push(`mkdir: cannot create directory '${path}': File exists`);
         }
         // With -p, existing directory is not an error
-      } else if (error.message?.includes('Not a directory')) {
+      } else if (error instanceof Error && error.message.includes('Not a directory')) {
         errors.push(`mkdir: cannot create directory '${path}': Not a directory`);
       } else {
-        errors.push(`mkdir: cannot create directory '${path}': ${error.message || 'Unknown error'}`);
+        errors.push(`mkdir: cannot create directory '${path}': ${error instanceof Error ? error.message : 'Unknown error'}`);
       }
     }
   }

@@ -107,6 +107,82 @@ export const fileManagementFSState: FileSystemState = {
   cwd: '/home/user',
 };
 
+// Dedicated starting state for the "Clean Up Files" lesson: it needs a
+// projects_backup directory to exist so the learner can actually delete it.
+export const cleanupFSState: FileSystemState = {
+  root: {
+    name: '/',
+    type: 'directory',
+    permissions: 'drwxr-xr-x',
+    owner: 'root',
+    group: 'root',
+    createdAt: new Date('2024-01-01'),
+    modifiedAt: new Date('2024-01-01'),
+    size: 0,
+    children: [
+      {
+        name: 'home',
+        type: 'directory',
+        permissions: 'drwxr-xr-x',
+        owner: 'root',
+        group: 'root',
+        createdAt: new Date('2024-01-01'),
+        modifiedAt: new Date('2024-01-01'),
+        size: 0,
+        children: [
+          {
+            name: 'user',
+            type: 'directory',
+            permissions: 'drwxr-xr-x',
+            owner: 'user',
+            group: 'user',
+            createdAt: new Date('2024-01-01'),
+            modifiedAt: new Date('2024-01-01'),
+            size: 0,
+            children: [
+              {
+                name: 'template.html',
+                type: 'file',
+                content: '<!DOCTYPE html>\n<html>\n<body>\n  <h1>Template</h1>\n</body>\n</html>',
+                permissions: '-rw-r--r--',
+                owner: 'user',
+                group: 'user',
+                createdAt: new Date('2024-01-01'),
+                modifiedAt: new Date('2024-01-01'),
+                size: 65,
+              },
+              {
+                name: 'projects_backup',
+                type: 'directory',
+                permissions: 'drwxr-xr-x',
+                owner: 'user',
+                group: 'user',
+                createdAt: new Date('2024-01-01'),
+                modifiedAt: new Date('2024-01-01'),
+                size: 0,
+                children: [
+                  {
+                    name: 'old_index.html',
+                    type: 'file',
+                    content: '<h1>Old backup</h1>',
+                    permissions: '-rw-r--r--',
+                    owner: 'user',
+                    group: 'user',
+                    createdAt: new Date('2024-01-01'),
+                    modifiedAt: new Date('2024-01-01'),
+                    size: 19,
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  cwd: '/home/user',
+};
+
 export const fileManagementModule: LessonModule = {
   id: 'module-2-file-management',
   title: 'File Management',
@@ -168,7 +244,7 @@ export const fileManagementModule: LessonModule = {
         expectedCommands: ['touch hello.txt'],
         validate: (ctx: ValidationContext): ValidationResult => {
           const lastCmd = ctx.lastCommand.trim();
-          const hasFile = ctx.filesystem.getNode('/home/user/hello.txt') !== null;
+          const hasFile = ctx.filesystem.getNodeOrNull('/home/user/hello.txt') !== null;
 
           if (hasFile && lastCmd.startsWith('touch')) {
             return success('Perfect! You created your first file with touch.');
@@ -243,9 +319,9 @@ export const fileManagementModule: LessonModule = {
         ],
         expectedCommands: ['mkdir -p projects/web', 'touch projects/web/index.html'],
         validate: (ctx: ValidationContext): ValidationResult => {
-          const hasProjects = ctx.filesystem.getNode('/home/user/projects') !== null;
-          const hasWeb = ctx.filesystem.getNode('/home/user/projects/web') !== null;
-          const hasIndex = ctx.filesystem.getNode('/home/user/projects/web/index.html') !== null;
+          const hasProjects = ctx.filesystem.getNodeOrNull('/home/user/projects') !== null;
+          const hasWeb = ctx.filesystem.getNodeOrNull('/home/user/projects/web') !== null;
+          const hasIndex = ctx.filesystem.getNodeOrNull('/home/user/projects/web/index.html') !== null;
 
           if (hasProjects && hasWeb && hasIndex) {
             return success('Excellent! You created a nested directory structure with a file inside.');
@@ -322,8 +398,8 @@ export const fileManagementModule: LessonModule = {
         ],
         expectedCommands: ['cp template.html index.html'],
         validate: (ctx: ValidationContext): ValidationResult => {
-          const hasTemplate = ctx.filesystem.getNode('/home/user/template.html') !== null;
-          const hasIndex = ctx.filesystem.getNode('/home/user/index.html') !== null;
+          const hasTemplate = ctx.filesystem.getNodeOrNull('/home/user/template.html') !== null;
+          const hasIndex = ctx.filesystem.getNodeOrNull('/home/user/index.html') !== null;
 
           if (hasTemplate && hasIndex) {
             return success('Great! You successfully copied the file.');
@@ -390,7 +466,7 @@ export const fileManagementModule: LessonModule = {
         ],
         expectedCommands: ['cp -r projects projects_backup'],
         validate: (ctx: ValidationContext): ValidationResult => {
-          const hasBackup = ctx.filesystem.getNode('/home/user/projects_backup') !== null;
+          const hasBackup = ctx.filesystem.getNodeOrNull('/home/user/projects_backup') !== null;
 
           if (hasBackup) {
             return success('Perfect! You copied an entire directory structure.');
@@ -464,10 +540,10 @@ export const fileManagementModule: LessonModule = {
         ],
         expectedCommands: ['mv old_file.txt important.txt', 'mv old_file.txt projects/important.txt'],
         validate: (ctx: ValidationContext): ValidationResult => {
-          const hasOldFile = ctx.filesystem.getNode('/home/user/old_file.txt') !== null;
-          const hasNewInRoot = ctx.filesystem.getNode('/home/user/important.txt') !== null;
+          const hasOldFile = ctx.filesystem.getNodeOrNull('/home/user/old_file.txt') !== null;
+          const hasNewInRoot = ctx.filesystem.getNodeOrNull('/home/user/important.txt') !== null;
           const hasNewInProjects =
-            ctx.filesystem.getNode('/home/user/projects/important.txt') !== null;
+            ctx.filesystem.getNodeOrNull('/home/user/projects/important.txt') !== null;
 
           if (hasNewInProjects) {
             // Verify the file was actually moved, not copied
@@ -547,8 +623,8 @@ export const fileManagementModule: LessonModule = {
       exercise: {
         title: 'Clean Up Files',
         objective:
-          'Delete the template.html file, then delete the entire projects_backup directory if it exists.',
-        startingState: fileManagementFSState,
+          'Delete the template.html file, then delete the entire projects_backup directory.',
+        startingState: cleanupFSState,
         startingDirectory: '/home/user',
         hints: [
           'Delete the file with "rm template.html"',
@@ -557,8 +633,8 @@ export const fileManagementModule: LessonModule = {
         ],
         expectedCommands: ['rm template.html', 'rm -r projects_backup'],
         validate: (ctx: ValidationContext): ValidationResult => {
-          const hasTemplate = ctx.filesystem.getNode('/home/user/template.html') !== null;
-          const hasBackup = ctx.filesystem.getNode('/home/user/projects_backup') !== null;
+          const hasTemplate = ctx.filesystem.getNodeOrNull('/home/user/template.html') !== null;
+          const hasBackup = ctx.filesystem.getNodeOrNull('/home/user/projects_backup') !== null;
 
           if (!hasTemplate && !hasBackup) {
             return success(

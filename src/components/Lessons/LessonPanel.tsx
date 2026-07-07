@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   CheckCircle2,
   Play,
@@ -159,22 +159,33 @@ export const LessonPanel: React.FC<LessonPanelProps> = ({
 
   // Auto-validate when lastCommand changes (show success but don't auto-advance)
   const [isExerciseSatisfied, setIsExerciseSatisfied] = useState(false);
-  
+
+  // Run a lesson validator defensively: a validator that throws (e.g. reading a
+  // path that doesn't exist yet) must be treated as "not complete", never crash.
+  const safeValidate = useCallback(() => {
+    try {
+      return lesson.exercise.validate({
+        lastCommand,
+        filesystem,
+        previousFilesystem,
+        commandHistory,
+      });
+    } catch (err) {
+      console.error('Lesson validator threw:', err);
+      return { success: false } as ReturnType<typeof lesson.exercise.validate>;
+    }
+  }, [lesson, lastCommand, filesystem, previousFilesystem, commandHistory]);
+
   useEffect(() => {
     if (isCompleted || !lastCommand || isExerciseSatisfied) return;
-    
-    const result = lesson.exercise.validate({
-      lastCommand,
-      filesystem,
-      previousFilesystem,
-      commandHistory,
-    });
-    
+
+    const result = safeValidate();
+
     if (result.success) {
       setIsExerciseSatisfied(true);
       setValidationError(null);
     }
-  }, [lastCommand, lesson.id, filesystem, previousFilesystem, commandHistory, isCompleted, isExerciseSatisfied]);
+  }, [safeValidate, lastCommand, isCompleted, isExerciseSatisfied]);
 
   const toggleHint = (index: number) => {
     setExpandedHints((prev) =>
@@ -342,14 +353,9 @@ export const LessonPanel: React.FC<LessonPanelProps> = ({
             
             setIsValidating(true);
             setValidationError(null);
-            
-            const result = lesson.exercise.validate({
-              lastCommand,
-              filesystem,
-              previousFilesystem,
-              commandHistory,
-            });
-            
+
+            const result = safeValidate();
+
             if (result.success) {
               onComplete(lesson.id);
               setValidationError(null);

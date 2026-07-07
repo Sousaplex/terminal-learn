@@ -47,9 +47,9 @@ export function execute(context: CommandContext): CommandResult {
   let resolvedDest: string;
   try {
     resolvedDest = fs.resolvePath(destPath, environment.cwd);
-  } catch (error: any) {
+  } catch (error) {
     return {
-      output: `mv: failed to access '${destPath}': ${error.message || 'Unknown error'}`,
+      output: `mv: failed to access '${destPath}': ${error instanceof Error ? error.message : 'Unknown error'}`,
       exitCode: 1,
     };
   }
@@ -104,11 +104,11 @@ export function execute(context: CommandContext): CommandResult {
       
       // Perform the move
       fs.moveNode(resolvedSource, finalDest);
-    } catch (error: any) {
-      if (error.message?.includes('File exists')) {
+    } catch (error) {
+      if (error instanceof Error && error.message.includes('File exists')) {
         errors.push(`mv: '${source}' and '${destPath}' are the same file`);
       } else {
-        errors.push(`mv: cannot move '${source}' to '${destPath}': ${error.message || 'Unknown error'}`);
+        errors.push(`mv: cannot move '${source}' to '${destPath}': ${error instanceof Error ? error.message : 'Unknown error'}`);
       }
     }
   }

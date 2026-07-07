@@ -94,7 +94,7 @@ export function execute(context: CommandContext): CommandResult {
         exitCode: 0,
       };
     }
-  } catch (error) {
+  } catch {
     return {
       output: `open: ${target}: No such file or directory`,
       error: true,
