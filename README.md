@@ -2,7 +2,7 @@
 
 An interactive web application for learning terminal commands and shell navigation. Built with React, TypeScript, and Tailwind CSS.
 
-![Terminal Learn Screenshot](https://via.placeholder.com/800x400?text=Terminal+Learn+Screenshot)
+![Terminal Learn Screenshot](docs/screenshot.png)
 
 ## Features
 
